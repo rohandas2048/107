@@ -257,34 +257,44 @@ def _build_constraints(
 #
 
 def _build_signs(n: int) -> dict[int, dict[tuple[int, int], tuple[int, ...]]]:
-    """Sign bitmasks per (layer size, partition).
+    """Sign bitmasks per (layer size, partition). Additive and multiplicative tables differ.
 
-    Set bits flip the operation for its node via either negation or reciprocation.
-    Every group must contain at least one unset bit to avoid unary negation or division.
+    Set bits flip the operation for a node via negation or reciprocation.
+
+    Multiplication: each group has at least one unset bit, no other restrictions.
+    Addition: the first element of every group is forced positive.
+    The solver takes absolute values of sums (see the README for why).
     """
-    table: dict[tuple[int, int], tuple[int, ...]] = {}
+    add_table: dict[tuple[int, int], tuple[int, ...]] = {}
+    mul_table: dict[tuple[int, int], tuple[int, ...]] = {}
     for size in range(2, n + 1):
         for z in range((1 << (size - 1)) - 1):
-            masks: list[int] = []
+            adds: list[int] = []
+            muls: list[int] = []
             for x in range(1 << size):
-                good = True
-                has_unset = False  #at least one bit is unset
+                mul_good = True
+                lead_positive = True  #for addition
+                has_unset = False  #for multiplication
                 for j in range(size):
                     group_start = j == 0 or ((z >> (j - 1)) & 1)
+                    bit = (x >> j) & 1
                     if group_start:
                         if j > 0 and not has_unset:
-                            good = False
-                            break
+                            mul_good = False
                         has_unset = False
-                    if not ((x >> j) & 1):
+                        if bit:
+                            lead_positive = False
+                    if not bit:
                         has_unset = True
-                if good and not has_unset:
-                    good = False
-                if good:
-                    masks.append(x)
-            table[(size, z)] = tuple(masks)
-    #(same table for addition and multiplication)
-    return {0: table, 1: table}
+                if not has_unset:  #no numerator
+                    mul_good = False
+                if mul_good:
+                    muls.append(x)
+                if lead_positive:
+                    adds.append(x)
+            add_table[(size, z)] = tuple(adds)
+            mul_table[(size, z)] = tuple(muls)
+    return {0: add_table, 1: mul_table}
 
 
 # 
