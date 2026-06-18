@@ -1,36 +1,18 @@
-"""Placeholder solver to be integrated
-"""
+"""Public entry points for the solver, wrapper based on the tree generator and solvers."""
 
 from __future__ import annotations
-__all__ = ["solve", "is_solvable"]
+from make24.tree_solver import (
+    count_labelled_signed_trees,
+    count_labelled_trees,
+    is_solvable,
+    solve,
+    solve_range,
+)
 
-def solve(numbers: list[int], target: int) -> list[str]:
-    """Return all distinct solutions, in the form of expressions evaluating to the target.
-
-    Args:
-        numbers: inputs to be combined
-        target: value to reach
-
-    Returns:
-        a list of solutions (as expression strings)
-
-    Raises:
-        NotImplementedError because this is just a placeholder for now
-    """
-    raise NotImplementedError("solve() is not implemented yet")
-
-
-def is_solvable(numbers: list[int], target: int) -> bool:
-    """Return True if any solutions exist
-
-    Args:
-        numbers: inputs to be combined
-        target: value to reach
-
-    Returns:
-        ``True`` if at least one working solution exists.
-
-    Raises:
-        NotImplementedError because this is just a placeholder for now
-    """
-    raise NotImplementedError("is_solvable() is not implemented yet")
+__all__ = [
+    "solve",
+    "is_solvable",
+    "solve_range",
+    "count_labelled_trees",
+    "count_labelled_signed_trees",
+]
