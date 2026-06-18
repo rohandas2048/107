@@ -63,7 +63,7 @@ class Tree:
         parents: ``parents[i][j]`` is the layer-``i+1`` index that layer-``i`` node ``j`` feeds into.
         constraints, for each pair of structurally identical sibling subtrees
         (e.g. adjacent leaves in a group),
-            the two leaf intervals ``(a_lo, a_hi, b_lo, b_hi)`` with``max(a) >= max(b)``
+            the two leaf intervals ``(a_lo, a_hi, b_lo, b_hi)`` with``max(a) <= max(b)``
             in valid assignments. This prunes redundant computations.
     """
 
