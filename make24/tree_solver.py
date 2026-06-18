@@ -20,7 +20,13 @@ from dataclasses import dataclass
 from fractions import Fraction
 from make24.trees import Tree, get_tree_set
 
-__all__ = ["solve", "is_solvable", "solve_range"]
+__all__ = [
+    "solve",
+    "is_solvable",
+    "solve_range",
+    "count_labelled_trees",
+    "count_labelled_signed_trees",
+]
 
 #for n<=6, the solver takes O(1) second -> parallelism is suboptimal
 _PARALLEL_MIN_N = 7
@@ -345,6 +351,64 @@ def solve_range(numbers: list[int], lo: int, hi: int, *, workers: int | None = N
     if lo > hi:
         raise ValueError(f"lo ({lo}) must be <= hi ({hi})")
     return _solutions(numbers, Fraction(lo), Fraction(hi), first_only=False, workers=workers)
+
+
+def _valid_perm_count(tree: Tree, numbers: list[int]) -> int:
+    """Counts valid permutations satisfying constraints."""
+    cons = tree.constraints
+    return sum(
+        1
+        for perm in _value_distinct_perms(numbers)
+        if not cons or _satisfies_constraints(cons, perm, numbers)
+    )
+
+
+def _sign_mask_count(tree: Tree, signs: dict) -> int:
+    """Number of valid bitmask assignments for a tree across all layers, for both addition and multiplication combined."""
+    total = 0
+    for start_op in (0, 1):
+        combos = 1
+        op = start_op
+        for lvl in range(tree.num_layers):
+            combos *= len(signs[op][(tree.sizes[lvl], tree.partitions[lvl])])
+            op = 1 - op
+        total += combos
+    return total
+
+
+def count_labelled_trees(numbers: list[int]) -> int:
+    """Total number of labelled solution trees (number of tree, permutation pairs).
+
+    Args:
+        numbers: The input integers.
+
+    Returns:
+        The number of labelled solution trees.
+    """
+    n = len(numbers)
+    if n < 1:
+        raise ValueError("need at least one number")
+    ts = get_tree_set(n)
+    return sum(_valid_perm_count(tree, numbers) for tree in ts.trees)
+
+
+def count_labelled_signed_trees(numbers: list[int]) -> int:
+    """Total number of labelled and signed solution trees (number of tree, permutation, bitmask tuples).
+
+    Args:
+        numbers: The input integers.
+
+    Returns:
+        The number of labelled, signed solution trees.
+    """
+    n = len(numbers)
+    if n < 1:
+        raise ValueError("need at least one number")
+    ts = get_tree_set(n)
+    return sum(
+        _valid_perm_count(tree, numbers) * _sign_mask_count(tree, ts.signs)
+        for tree in ts.trees
+    )
 
 
 def is_solvable(numbers: list[int], target: int) -> bool:
