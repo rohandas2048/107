@@ -68,15 +68,34 @@ def _satisfies_constraints(
     return True
 
 
+def _identity_pruned(value: Fraction, bit: int, op: int, is_final: bool) -> bool:
+    """Whether combining ``value`` (sign ``bit``) into a multi-child group is pruned.
+    Restriction: operations involving their corresponding identity must be unsigned and in the final layer.
+    """
+    identity = 0 if op == 0 else 1
+    return value == identity and (bit == 1 or not is_final)
+
+
 def _fold_values(
     values: list[Fraction], mask: int, op: int, parents_lvl: tuple[int, ...], next_size: int
 ) -> list[Fraction] | None:
-    """Combine one layer's values into the next. Returns ``None`` on division by zero. Take the absolute value for sums."""
+    """Combine one layer's values into the next.
+
+    Returns ``None`` on division by zero or when an operand violates the 0/1 handling
+    rule (see :func:`_identity_pruned`). Additive nodes take the absolute value.
+    """
+    is_final = next_size == 1
+    group_size = [0] * next_size
+    for p in parents_lvl:
+        group_size[p] += 1
     if op == 0:
         nxt = [Fraction(0)] * next_size
         for i, v in enumerate(values):
             p = parents_lvl[i]
-            if (mask >> i) & 1:
+            bit = (mask >> i) & 1
+            if group_size[p] >= 2 and _identity_pruned(v, bit, op, is_final):
+                return None
+            if bit:
                 nxt[p] -= v
             else:
                 nxt[p] += v
@@ -85,7 +104,10 @@ def _fold_values(
         nxt = [Fraction(1)] * next_size
         for i, v in enumerate(values):
             p = parents_lvl[i]
-            if (mask >> i) & 1:
+            bit = (mask >> i) & 1
+            if group_size[p] >= 2 and _identity_pruned(v, bit, op, is_final):
+                return None
+            if bit:
                 if v == 0:
                     return None
                 nxt[p] /= v
@@ -289,6 +311,7 @@ def _enumerate_full(tree: Tree, perm: tuple[int, ...], numbers: list[int], start
         if lvl == s:
             yield nodes[0]
             return
+        is_final = tree.sizes[lvl + 1] == 1
         mask_list = signs[op][(tree.sizes[lvl], tree.partitions[lvl])]
         for mask in mask_list:
             groups: list[list[tuple[_Node, int]]] = [[] for _ in range(tree.sizes[lvl + 1])]
@@ -299,7 +322,11 @@ def _enumerate_full(tree: Tree, perm: tuple[int, ...], numbers: list[int], start
             for group in groups:
                 if len(group) == 1:
                     nxt.append(group[0][0])
-                elif op == 0:
+                    continue
+                if any(_identity_pruned(node.value, bit, op, is_final) for node, bit in group):
+                    bad = True
+                    break
+                if op == 0:
                     nxt.append(_make_sum(group))
                 else:
                     node = _make_prod_checked(group)
