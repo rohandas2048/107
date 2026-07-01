@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>make24</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-2: #334155;
+    --accent: #38bdf8;
+    --accent-2: #818cf8;
+    --good: #4ade80;
+    --bad: #f87171;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(1200px 600px at 50% -10%, #1e293b, var(--bg));
+    color: var(--text);
+    min-height: 100vh;
+  }
+  header {
+    text-align: center;
+    padding: 32px 16px 8px;
+  }
+  header h1 { margin: 0; font-size: 2.4rem; letter-spacing: -0.02em; }
+  header h1 .accent { color: var(--accent); }
+  header p { color: var(--muted); margin: 6px 0 0; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 16px; }
+  .tabs { display: flex; gap: 8px; justify-content: center; margin: 20px 0; flex-wrap: wrap; }
+  .tab {
+    background: var(--panel); color: var(--muted); border: 1px solid var(--panel-2);
+    padding: 8px 18px; border-radius: 999px; cursor: pointer; font-size: 0.95rem;
+    transition: all 0.15s;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { background: var(--accent); color: #06283d; border-color: var(--accent); font-weight: 600; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--panel-2);
+    border-radius: 16px; padding: 24px; margin-bottom: 20px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+  }
+  .hidden { display: none !important; }
+  .cards { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin: 8px 0 20px; }
+  .card {
+    width: 64px; height: 84px; border-radius: 12px;
+    background: linear-gradient(160deg, #f8fafc, #cbd5e1);
+    color: #0f172a; display: flex; align-items: center; justify-content: center;
+    font-size: 1.9rem; font-weight: 700; box-shadow: 0 6px 16px rgba(0,0,0,0.35);
+  }
+  label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-end; }
+  .field { flex: 1; min-width: 120px; }
+  input[type="text"], input[type="number"] {
+    width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid var(--panel-2);
+    background: #0b1220; color: var(--text); font-size: 1rem; font-family: ui-monospace, monospace;
+  }
+  input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  .check { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9rem; margin-top: 14px; }
+  .check input { width: auto; }
+  button.action {
+    margin-top: 16px; padding: 12px 22px; border: none; border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #06283d; font-weight: 700; font-size: 1rem; cursor: pointer;
+  }
+  button.action:hover { filter: brightness(1.07); }
+  button.action:disabled { opacity: 0.6; cursor: progress; }
+  button.action.secondary {
+    background: var(--panel-2); color: var(--text); margin-left: 10px;
+  }
+  .result { margin-top: 18px; padding: 16px; border-radius: 12px; background: #0b1220; min-height: 24px; }
+  .result.good { border-left: 4px solid var(--good); }
+  .result.bad { border-left: 4px solid var(--bad); }
+  .result.info { border-left: 4px solid var(--accent); }
+  .result .headline { font-size: 1.1rem; font-weight: 700; }
+  .result .headline.good { color: var(--good); }
+  .result .headline.bad { color: var(--bad); }
+  .sol-list { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
+  .sol-list li { font-family: ui-monospace, monospace; background: #111c33; padding: 8px 12px; border-radius: 8px; }
+  .hint { color: var(--muted); font-size: 0.85rem; margin-top: 10px; }
+  .meter { height: 8px; border-radius: 999px; background: #111c33; margin: 12px 0 4px; overflow: hidden; }
+  .meter > span { display: block; height: 100%; background: linear-gradient(90deg, var(--good), #fbbf24, var(--bad)); }
+  footer { text-align: center; color: var(--muted); font-size: 0.8rem; padding: 24px; }
+  code { background: #0b1220; padding: 2px 6px; border-radius: 6px; }
+
+  /* ---- Visualize tab ---- */
+  .viz-grid {
+    display: grid; gap: 12px; margin-top: 18px;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  }
+  .viz-panel {
+    background: #0b1220; border: 1px solid var(--panel-2); border-radius: 12px;
+    padding: 8px; overflow: hidden; transition: box-shadow 0.12s;
+  }
+  .viz-panel.hit { box-shadow: 0 0 0 2px var(--good), 0 0 22px rgba(74,222,128,0.45); }
+  .vp-head { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--muted); margin-bottom: 4px; }
+  .vp-head .vp-id { color: var(--accent); font-weight: 600; }
+  .viz-panel svg { width: 100%; height: 150px; display: block; }
+  .vp-edge { stroke: #33415588; stroke-width: 1.5; transition: stroke 0.07s, stroke-width 0.07s; }
+  .vp-edge.on { stroke: var(--accent); stroke-width: 2.5; }
+  .vp-edge.on.sub { stroke: var(--bad); }
+  .vp-node circle { fill: #1e293b; stroke: #475569; stroke-width: 1.5; transition: fill 0.07s, stroke 0.07s; }
+  .vp-node.on circle { fill: var(--accent); stroke: var(--accent); }
+  .vp-node.root.win circle { fill: var(--good); stroke: var(--good); }
+  .vp-node text { fill: var(--muted); font-family: ui-monospace, monospace; font-weight: 600; font-size: 5px; text-anchor: middle; dominant-baseline: central; }
+  .vp-node.on text { fill: #06283d; }
+  .viz-controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 14px; }
+  .viz-controls .speed { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.85rem; }
+  .viz-controls input[type="range"] { width: 130px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>make<span class="accent">24</span></h1>
+  <p>Generate, solve, and verify 24-Game–style arithmetic puzzles.</p>
+</header>
+
+<div class="wrap">
+  <div class="tabs">
+    <div class="tab active" data-tab="verify">Verify</div>
+    <div class="tab" data-tab="solve">Solve</div>
+    <div class="tab" data-tab="generate">Generate</div>
+    <div class="tab" data-tab="hard">Hard mode</div>
+    <div class="tab" data-tab="visualize">Visualize</div>
+  </div>
+
+  <!-- VERIFY -->
+  <section class="panel" id="panel-verify">
+    <div class="cards" id="verify-cards"></div>
+    <div class="row">
+      <div class="field" style="flex: 2;">
+        <label for="verify-numbers">Numbers (space or comma separated)</label>
+        <input type="text" id="verify-numbers" value="3 7 8 2" />
+      </div>
+      <div class="field" style="max-width: 120px;">
+        <label for="verify-target">Target</label>
+        <input type="number" id="verify-target" value="24" />
+      </div>
+    </div>
+    <div class="row" style="margin-top: 14px;">
+      <div class="field" style="flex: 1;">
+        <label for="verify-expr">Your expression</label>
+        <input type="text" id="verify-expr" value="(8-2)*(7-3)" placeholder="e.g. (8-2)*(7-3)" />
+      </div>
+    </div>
+    <button class="action" id="verify-btn">Verify</button>
+    <div class="result info" id="verify-result">Enter an expression and hit Verify.</div>
+    <p class="hint">Allowed: integers and <code>+ - * /</code> with parentheses. Each number must be used exactly once. Division is exact (no rounding).</p>
+  </section>
+
+  <!-- SOLVE -->
+  <section class="panel hidden" id="panel-solve">
+    <div class="cards" id="solve-cards"></div>
+    <div class="row">
+      <div class="field" style="flex: 2;">
+        <label for="solve-numbers">Numbers</label>
+        <input type="text" id="solve-numbers" value="3 7 8 2" />
+      </div>
+      <div class="field" style="max-width: 120px;">
+        <label for="solve-target">Target</label>
+        <input type="number" id="solve-target" value="24" />
+      </div>
+    </div>
+    <button class="action" id="solve-btn">Solve</button>
+    <div class="result info" id="solve-result">Find every expression that hits the target.</div>
+  </section>
+
+  <!-- GENERATE -->
+  <section class="panel hidden" id="panel-generate">
+    <div class="row">
+      <div class="field" style="max-width: 110px;">
+        <label for="gen-n"># of numbers</label>
+        <input type="number" id="gen-n" value="4" min="1" />
+      </div>
+      <div class="field" style="max-width: 120px;">
+        <label for="gen-target">Target</label>
+        <input type="number" id="gen-target" value="24" />
+      </div>
+      <div class="field" style="max-width: 90px;">
+        <label for="gen-lo">Low</label>
+        <input type="number" id="gen-lo" value="1" />
+      </div>
+      <div class="field" style="max-width: 90px;">
+        <label for="gen-hi">High</label>
+        <input type="number" id="gen-hi" value="13" />
+      </div>
+    </div>
+    <label class="check">
+      <input type="checkbox" id="gen-range" />
+      Random target in a range instead
+    </label>
+    <div class="row hidden" id="gen-range-row" style="margin-top: 12px;">
+      <div class="field" style="max-width: 120px;">
+        <label for="gen-target-lo">Target low</label>
+        <input type="number" id="gen-target-lo" value="100" />
+      </div>
+      <div class="field" style="max-width: 120px;">
+        <label for="gen-target-hi">Target high</label>
+        <input type="number" id="gen-target-hi" value="200" />
+      </div>
+    </div>
+    <button class="action" id="gen-btn">Generate a puzzle</button>
+    <div class="cards" id="gen-cards"></div>
+    <div class="result info hidden" id="gen-result"></div>
+
+    <!-- Play area: appears only after a puzzle is generated -->
+    <div id="gen-play" class="hidden">
+      <div class="row" style="margin-top: 18px;">
+        <div class="field" style="flex: 1;">
+          <label for="gen-answer">Your expression</label>
+          <input type="text" id="gen-answer" placeholder="e.g. (8-2)*(7-3)" />
+        </div>
+      </div>
+      <div>
+        <button class="action" id="gen-verify-btn">Verify</button>
+        <button class="action secondary" id="gen-reveal-btn">See solutions</button>
+      </div>
+      <div class="result info hidden" id="gen-answer-result"></div>
+      <ul class="sol-list hidden" id="gen-solutions"></ul>
+    </div>
+  </section>
+
+  <!-- HARD -->
+  <section class="panel hidden" id="panel-hard">
+    <div class="row">
+      <div class="field" style="max-width: 120px;">
+        <label for="hard-sets"># of sets</label>
+        <input type="number" id="hard-sets" value="50" min="1" />
+      </div>
+      <div class="field" style="max-width: 110px;">
+        <label for="hard-n"># of numbers</label>
+        <input type="number" id="hard-n" value="6" min="1" />
+      </div>
+      <div class="field" style="max-width: 120px;">
+        <label for="hard-target">Target</label>
+        <input type="number" id="hard-target" value="24" />
+      </div>
+    </div>
+    <label class="check">
+      <input type="checkbox" id="hard-range" />
+      Random target per set in a range instead
+    </label>
+    <div class="row hidden" id="hard-range-row" style="margin-top: 12px;">
+      <div class="field" style="max-width: 120px;">
+        <label for="hard-target-lo">Target low</label>
+        <input type="number" id="hard-target-lo" value="100" />
+      </div>
+      <div class="field" style="max-width: 120px;">
+        <label for="hard-target-hi">Target high</label>
+        <input type="number" id="hard-target-hi" value="200" />
+      </div>
+    </div>
+    <button class="action" id="hard-btn">Find the hardest</button>
+    <div class="cards" id="hard-cards"></div>
+    <div class="result info hidden" id="hard-result"></div>
+
+    <!-- Play area: appears only after the hardest puzzle is found -->
+    <div id="hard-play" class="hidden">
+      <div class="row" style="margin-top: 18px;">
+        <div class="field" style="flex: 1;">
+          <label for="hard-answer">Your expression</label>
+          <input type="text" id="hard-answer" placeholder="e.g. (8-2)*(7-3)" />
+        </div>
+      </div>
+      <div>
+        <button class="action" id="hard-verify-btn">Verify</button>
+        <button class="action secondary" id="hard-reveal-btn">See solutions</button>
+      </div>
+      <div class="result info hidden" id="hard-answer-result"></div>
+      <ul class="sol-list hidden" id="hard-solutions"></ul>
+    </div>
+  </section>
+
+  <!-- VISUALIZE -->
+  <section class="panel hidden" id="panel-visualize">
+    <div class="row">
+      <div class="field" style="flex: 2;">
+        <label for="viz-numbers">Numbers (7–8 recommended)</label>
+        <input type="text" id="viz-numbers" value="3 7 8 2 5 9 4" />
+      </div>
+      <div class="field" style="max-width: 120px;">
+        <label for="viz-target">Exact target</label>
+        <input type="number" id="viz-target" value="107" />
+      </div>
+    </div>
+    <div class="viz-controls">
+      <button class="action" id="viz-btn" style="margin-top: 0;">Watch the solver</button>
+      <label class="speed">Speed
+        <input type="range" id="viz-speed" min="0.25" max="3" step="0.25" value="1" />
+      </label>
+    </div>
+    <div class="result info" id="viz-result">
+      One panel per parallel worker. Each animates the tree shapes it owns: numbers fill the
+      leaves, then every layer folds downward with <code>+ − × ÷</code> until the root —
+      green when it hits the target. Frames flash by fast; you're watching the search churn,
+      not reading one tree.
+    </div>
+    <div class="viz-grid" id="viz-grid"></div>
+  </section>
+</div>
+
+<footer>make24 · exact rational solver · all numbers must be used exactly once.</footer>
+
+<script>
+  function parseNumbers(s) {
+    return s.split(/[\s,]+/).filter(Boolean).map(Number).filter(n => !Number.isNaN(n));
+  }
+
+  function renderCards(containerId, nums) {
+    const container = document.getElementById(containerId);
+    container.innerHTML = "";
+    for (const n of nums) {
+      const div = document.createElement("div");
+      div.className = "card";
+      div.textContent = n;
+      container.appendChild(div);
+    }
+  }
+
+  async function post(path, body) {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, data: await res.json() };
+  }
+
+  function showResult(el, kind, headline, listItems, extraHtml) {
+    el.className = "result " + (kind === "good" ? "good" : kind === "bad" ? "bad" : "info");
+    let html = `<div class="headline ${kind}">${headline}</div>`;
+    if (extraHtml) html += extraHtml;
+    if (listItems && listItems.length) {
+      html += '<ul class="sol-list">' + listItems.map(s => `<li>${s}</li>`).join("") + "</ul>";
+    }
+    el.innerHTML = html;
+  }
+
+  // ---- Tabs ----
+  document.querySelectorAll(".tab").forEach(tab => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      tab.classList.add("active");
+      document.querySelectorAll(".panel").forEach(p => p.classList.add("hidden"));
+      document.getElementById("panel-" + tab.dataset.tab).classList.remove("hidden");
+      // Only animate while the Visualize tab is in front — saves CPU otherwise.
+      if (tab.dataset.tab === "visualize" && vizPanels.length) startViz();
+      else stopViz();
+    });
+  });
+
+  // ---- Verify ----
+  const vNums = document.getElementById("verify-numbers");
+  vNums.addEventListener("input", () => renderCards("verify-cards", parseNumbers(vNums.value)));
+  renderCards("verify-cards", parseNumbers(vNums.value));
+
+  document.getElementById("verify-btn").addEventListener("click", async () => {
+    const el = document.getElementById("verify-result");
+    const expr = document.getElementById("verify-expr").value;
+    const numbers = parseNumbers(vNums.value);
+    const target = Number(document.getElementById("verify-target").value);
+    showResult(el, "info", "Checking…");
+    try {
+      const { data } = await post("/api/verify", { expr, numbers, target });
+      if (data.valid) {
+        showResult(el, "good", `Correct! ${expr} = ${data.value}`);
+      } else {
+        showResult(el, "bad", "Not valid", [data.error]);
+      }
+    } catch (e) {
+      showResult(el, "bad", "Request failed", [String(e)]);
+    }
+  });
+
+  // ---- Solve ----
+  const sNums = document.getElementById("solve-numbers");
+  sNums.addEventListener("input", () => renderCards("solve-cards", parseNumbers(sNums.value)));
+  renderCards("solve-cards", parseNumbers(sNums.value));
+
+  document.getElementById("solve-btn").addEventListener("click", async () => {
+    const el = document.getElementById("solve-result");
+    const numbers = parseNumbers(sNums.value);
+    const target = Number(document.getElementById("solve-target").value);
+    showResult(el, "info", "Solving…");
+    try {
+      const { data } = await post("/api/solve", { numbers, target });
+      if (data.error) return showResult(el, "bad", "Error", [data.error]);
+      if (!data.solutions.length) return showResult(el, "bad", `No way to make ${target} from ${numbers.join(", ")}.`);
+      showResult(el, "good", `${data.solutions.length} solution(s)`, data.solutions);
+    } catch (e) {
+      showResult(el, "bad", "Request failed", [String(e)]);
+    }
+  });
+
+  // ---- Generate ----
+  const genRange = document.getElementById("gen-range");
+  genRange.addEventListener("change", () => {
+    document.getElementById("gen-range-row").classList.toggle("hidden", !genRange.checked);
+    document.getElementById("gen-target").parentElement.classList.toggle("hidden", genRange.checked);
+  });
+
+  let genPuzzle = null;  // { numbers, target, solutions } of the current puzzle
+
+  document.getElementById("gen-btn").addEventListener("click", async () => {
+    const el = document.getElementById("gen-result");
+    const body = {
+      n: Number(document.getElementById("gen-n").value),
+      lo: Number(document.getElementById("gen-lo").value),
+      hi: Number(document.getElementById("gen-hi").value),
+    };
+    if (genRange.checked) {
+      body.target_range = [
+        Number(document.getElementById("gen-target-lo").value),
+        Number(document.getElementById("gen-target-hi").value),
+      ];
+    } else {
+      body.target = Number(document.getElementById("gen-target").value);
+    }
+    renderCards("gen-cards", []);
+    document.getElementById("gen-play").classList.add("hidden");
+    showResult(el, "info", "Generating…");
+    try {
+      const { data } = await post("/api/generate", body);
+      if (data.error) return showResult(el, "bad", "Error", [data.error]);
+      genPuzzle = data;
+      renderCards("gen-cards", data.numbers);
+      showResult(el, "good", `Make ${data.target} from ${data.numbers.join(", ")}`);
+      // Reset and reveal the play area; solutions stay hidden until requested.
+      document.getElementById("gen-answer").value = "";
+      const ar = document.getElementById("gen-answer-result");
+      ar.classList.add("hidden");
+      ar.innerHTML = "";
+      const sols = document.getElementById("gen-solutions");
+      sols.classList.add("hidden");
+      sols.innerHTML = "";
+      document.getElementById("gen-reveal-btn").textContent =
+        `See solutions (${data.solutions.length})`;
+      document.getElementById("gen-play").classList.remove("hidden");
+    } catch (e) {
+      showResult(el, "bad", "Request failed", [String(e)]);
+    }
+  });
+
+  document.getElementById("gen-verify-btn").addEventListener("click", async () => {
+    if (!genPuzzle) return;
+    const ar = document.getElementById("gen-answer-result");
+    const expr = document.getElementById("gen-answer").value.trim();
+    if (!expr) { showResult(ar, "bad", "Type an expression first."); ar.classList.remove("hidden"); return; }
+    showResult(ar, "info", "Checking…");
+    ar.classList.remove("hidden");
+    try {
+      const { data } = await post("/api/verify", {
+        expr, numbers: genPuzzle.numbers, target: genPuzzle.target,
+      });
+      if (data.valid) showResult(ar, "good", `Correct! ${expr} = ${data.value}`);
+      else showResult(ar, "bad", "Not valid", [data.error]);
+    } catch (e) {
+      showResult(ar, "bad", "Request failed", [String(e)]);
+    }
+  });
+
+  document.getElementById("gen-reveal-btn").addEventListener("click", () => {
+    if (!genPuzzle) return;
+    const sols = document.getElementById("gen-solutions");
+    if (!sols.classList.contains("hidden")) {  // toggle off
+      sols.classList.add("hidden");
+      document.getElementById("gen-reveal-btn").textContent =
+        `See solutions (${genPuzzle.solutions.length})`;
+      return;
+    }
+    sols.innerHTML = genPuzzle.solutions.map(s => `<li>${s}</li>`).join("");
+    sols.classList.remove("hidden");
+    document.getElementById("gen-reveal-btn").textContent = "Hide solutions";
+  });
+
+  // ---- Hard ----
+  const hardRange = document.getElementById("hard-range");
+  hardRange.addEventListener("change", () => {
+    document.getElementById("hard-range-row").classList.toggle("hidden", !hardRange.checked);
+    document.getElementById("hard-target").parentElement.classList.toggle("hidden", hardRange.checked);
+  });
+
+  let hardPuzzle = null;  // { numbers, target, solutions, ... } of the current hardest
+
+  document.getElementById("hard-btn").addEventListener("click", async () => {
+    const el = document.getElementById("hard-result");
+    const btn = document.getElementById("hard-btn");
+    const body = {
+      sets: Number(document.getElementById("hard-sets").value),
+      n: Number(document.getElementById("hard-n").value),
+    };
+    if (hardRange.checked) {
+      body.target_range = [
+        Number(document.getElementById("hard-target-lo").value),
+        Number(document.getElementById("hard-target-hi").value),
+      ];
+    } else {
+      body.target = Number(document.getElementById("hard-target").value);
+    }
+    renderCards("hard-cards", []);
+    document.getElementById("hard-play").classList.add("hidden");
+    btn.disabled = true;
+    showResult(el, "info", "Searching…");
+    try {
+      const { data } = await post("/api/hard", body);
+      if (data.error) return showResult(el, "bad", "Error", [data.error]);
+      hardPuzzle = data;
+      renderCards("hard-cards", data.numbers);
+      const pct = Math.round(data.score * 100);
+      const meter = `<div class="meter"><span style="width:${pct}%"></span></div>` +
+        `<div class="hint">difficulty ${data.score.toFixed(3)} · ${data.n_solvable}/${data.n_states} sets solvable</div>`;
+      showResult(el, "good", `Make ${data.target} from ${data.numbers.join(", ")}`, null, meter);
+      // Reset and reveal the play area; solutions stay hidden until requested.
+      document.getElementById("hard-answer").value = "";
+      const ar = document.getElementById("hard-answer-result");
+      ar.classList.add("hidden");
+      ar.innerHTML = "";
+      const sols = document.getElementById("hard-solutions");
+      sols.classList.add("hidden");
+      sols.innerHTML = "";
+      document.getElementById("hard-reveal-btn").textContent =
+        `See solutions (${data.solutions.length})`;
+      document.getElementById("hard-play").classList.remove("hidden");
+    } catch (e) {
+      showResult(el, "bad", "Request failed", [String(e)]);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("hard-verify-btn").addEventListener("click", async () => {
+    if (!hardPuzzle) return;
+    const ar = document.getElementById("hard-answer-result");
+    const expr = document.getElementById("hard-answer").value.trim();
+    if (!expr) { showResult(ar, "bad", "Type an expression first."); ar.classList.remove("hidden"); return; }
+    showResult(ar, "info", "Checking…");
+    ar.classList.remove("hidden");
+    try {
+      const { data } = await post("/api/verify", {
+        expr, numbers: hardPuzzle.numbers, target: hardPuzzle.target,
+      });
+      if (data.valid) showResult(ar, "good", `Correct! ${expr} = ${data.value}`);
+      else showResult(ar, "bad", "Not valid", [data.error]);
+    } catch (e) {
+      showResult(ar, "bad", "Request failed", [String(e)]);
+    }
+  });
+
+  document.getElementById("hard-reveal-btn").addEventListener("click", () => {
+    if (!hardPuzzle) return;
+    const sols = document.getElementById("hard-solutions");
+    if (!sols.classList.contains("hidden")) {  // toggle off
+      sols.classList.add("hidden");
+      document.getElementById("hard-reveal-btn").textContent =
+        `See solutions (${hardPuzzle.solutions.length})`;
+      return;
+    }
+    sols.innerHTML = hardPuzzle.solutions.map(s => `<li>${s}</li>`).join("");
+    sols.classList.remove("hidden");
+    document.getElementById("hard-reveal-btn").textContent = "Hide solutions";
+  });
+
+  // ---- Visualize ----
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const PAD = 8, SPAN = 84;  // viewBox padding and usable span (0..100 units)
+
+  // Animates one worker panel: cycles its frames, revealing the tree layer by layer.
+  class VizPanel {
+    constructor(worker, target) {
+      this.worker = worker;
+      this.target = target;
+      this.el = document.createElement("div");
+      this.el.className = "viz-panel";
+      this.head = document.createElement("div");
+      this.head.className = "vp-head";
+      this.svg = document.createElementNS(SVG_NS, "svg");
+      this.svg.setAttribute("viewBox", "0 0 100 100");
+      this.svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+      this.el.appendChild(this.head);
+      this.el.appendChild(this.svg);
+      this.frameIdx = -1;
+      this.nextFrame();
+    }
+
+    nextFrame() {
+      const frames = this.worker.frames;
+      this.frameIdx = (this.frameIdx + 1) % frames.length;
+      this.frame = frames[this.frameIdx];
+      this.layout = this.worker.trees[this.frame.tree];
+      this.head.innerHTML =
+        `<span class="vp-id">worker ${this.worker.id}</span>` +
+        `<span>${this.worker.tree_count} trees · ${this.frameIdx + 1}/${frames.length}</span>`;
+      this.el.classList.remove("hit");
+      this.t = 0;
+      this.revealed = 0;
+      this.draw();
+    }
+
+    draw() {
+      const L = this.layout, F = this.frame;
+      const nLayers = F.values.length;
+      const X = x => PAD + x * SPAN;
+      const Y = i => nLayers > 1 ? PAD + (i / (nLayers - 1)) * SPAN : 50;
+      this.svg.innerHTML = "";
+
+      // Edges first (drawn under nodes). edgeEls[i] = edges from layer i into layer i+1.
+      this.edgeEls = [];
+      for (let i = 0; i < L.parents.length; i++) {
+        const row = [];
+        for (let j = 0; j < L.parents[i].length; j++) {
+          const p = L.parents[i][j];
+          const line = document.createElementNS(SVG_NS, "line");
+          line.setAttribute("x1", X(L.xs[i][j])); line.setAttribute("y1", Y(i));
+          line.setAttribute("x2", X(L.xs[i + 1][p])); line.setAttribute("y2", Y(i + 1));
+          let cls = "vp-edge";
+          if (F.signs[i] && F.signs[i][j]) cls += " sub";  // subtract / divide
+          line.setAttribute("class", cls);
+          line.setAttribute("vector-effect", "non-scaling-stroke");
+          this.svg.appendChild(line);
+          row.push(line);
+        }
+        this.edgeEls.push(row);
+      }
+
+      // Nodes. nodeEls[i] = group elements for layer i.
+      this.nodeEls = [];
+      for (let i = 0; i < nLayers; i++) {
+        const row = [];
+        for (let j = 0; j < L.xs[i].length; j++) {
+          const g = document.createElementNS(SVG_NS, "g");
+          g.setAttribute("class", "vp-node" + (i === nLayers - 1 ? " root" : ""));
+          const c = document.createElementNS(SVG_NS, "circle");
+          c.setAttribute("cx", X(L.xs[i][j])); c.setAttribute("cy", Y(i));
+          c.setAttribute("r", 7); c.setAttribute("vector-effect", "non-scaling-stroke");
+          const t = document.createElementNS(SVG_NS, "text");
+          t.setAttribute("x", X(L.xs[i][j])); t.setAttribute("y", Y(i));
+          t.textContent = F.values[i][j];
+          g.appendChild(c); g.appendChild(t);
+          this.svg.appendChild(g);
+          row.push(g);
+        }
+        this.nodeEls.push(row);
+      }
+    }
+
+    revealLayer(k) {
+      this.nodeEls[k].forEach(g => g.classList.add("on"));
+      if (k > 0) this.edgeEls[k - 1].forEach(line => line.classList.add("on"));
+      if (k === this.frame.values.length - 1 && this.frame.hit) {
+        this.nodeEls[k][0].classList.add("win");
+        this.el.classList.add("hit");
+      }
+    }
+
+    tick(dt, speed) {
+      this.t += dt * speed;
+      const nLayers = this.frame.values.length;
+      const step = 95, hold = this.frame.hit ? 950 : 340;
+      while (this.revealed < nLayers && this.t >= this.revealed * step) {
+        this.revealLayer(this.revealed);
+        this.revealed++;
+      }
+      if (this.revealed >= nLayers && this.t >= (nLayers - 1) * step + hold) {
+        this.nextFrame();
+      }
+    }
+  }
+
+  let vizPanels = [], vizRAF = null, vizLast = 0, vizSpeed = 1;
+
+  function vizLoop(ts) {
+    let dt = vizLast ? ts - vizLast : 16;
+    vizLast = ts;
+    if (dt > 120) dt = 120;  // clamp after tab was backgrounded
+    for (const p of vizPanels) p.tick(dt, vizSpeed);
+    vizRAF = requestAnimationFrame(vizLoop);
+  }
+  function startViz() { if (!vizRAF) { vizLast = 0; vizRAF = requestAnimationFrame(vizLoop); } }
+  function stopViz() { if (vizRAF) { cancelAnimationFrame(vizRAF); vizRAF = null; } }
+
+  document.getElementById("viz-speed").addEventListener("input", e => {
+    vizSpeed = Number(e.target.value);
+  });
+
+  document.getElementById("viz-btn").addEventListener("click", async () => {
+    const el = document.getElementById("viz-result");
+    const grid = document.getElementById("viz-grid");
+    const btn = document.getElementById("viz-btn");
+    const numbers = parseNumbers(document.getElementById("viz-numbers").value);
+    const target = Number(document.getElementById("viz-target").value);
+    if (numbers.length < 1 || numbers.length > 8) {
+      return showResult(el, "bad", "Enter 1–8 numbers (7–8 is the interesting range).");
+    }
+    stopViz();
+    vizPanels = [];
+    grid.innerHTML = "";
+    btn.disabled = true;
+    showResult(el, "info", "Building the search trace…");
+    try {
+      const { data } = await post("/api/visualize", { numbers, target });
+      if (data.error) return showResult(el, "bad", "Error", [data.error]);
+      const verdict = data.solvable
+        ? `solvable — watch for green roots`
+        : `no exact solution exists, but the search still runs`;
+      showResult(el, data.solvable ? "good" : "info",
+        `${data.panels} workers splitting the tree shapes for ${numbers.join(", ")} → ${target}`,
+        null, `<div class="hint">${verdict}</div>`);
+      for (const worker of data.workers) {
+        const panel = new VizPanel(worker, target);
+        grid.appendChild(panel.el);
+        vizPanels.push(panel);
+      }
+      startViz();
+    } catch (e) {
+      showResult(el, "bad", "Request failed", [String(e)]);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("viz-numbers").addEventListener("keydown", e => {
+    if (e.key === "Enter") document.getElementById("viz-btn").click();
+  });
+</script>
+</body>
+</html>
