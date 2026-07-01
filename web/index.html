@@ -322,13 +322,54 @@
     }
   }
 
-  async function post(path, body) {
-    const res = await fetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+  // The page talks to the Python backend (make24 web server) when it's reachable —
+  // it parallelizes across CPU cores and is faster for large n. On a static host
+  // (e.g. GitHub Pages) there is no backend, so we fall back to an in-browser port
+  // of the same engine, run in a Web Worker so the UI stays responsive.
+  let backendAvailable = null;  // null = unknown, true/false once probed
+  let _worker = null, _wseq = 0;
+  const _wpending = new Map();
+
+  function localWorker() {
+    if (!_worker) {
+      _worker = new Worker("make24.worker.js");
+      _worker.onmessage = (e) => {
+        const { id, data } = e.data;
+        const p = _wpending.get(id);
+        if (p) { _wpending.delete(id); p.resolve(data); }
+      };
+      _worker.onerror = (e) => {
+        for (const [, p] of _wpending) p.reject(new Error(e.message || "engine error"));
+        _wpending.clear();
+      };
+    }
+    return _worker;
+  }
+
+  function localPost(path, body) {
+    return new Promise((resolve, reject) => {
+      const id = ++_wseq;
+      _wpending.set(id, { resolve, reject });
+      localWorker().postMessage({ id, path, body });
     });
-    return { status: res.status, data: await res.json() };
+  }
+
+  async function post(path, body) {
+    if (backendAvailable !== false) {
+      try {
+        const res = await fetch(path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();  // throws on a non-JSON body (no API here)
+        backendAvailable = true;
+        return { status: res.status, data };
+      } catch (e) {
+        backendAvailable = false;  // no JSON backend — use the local engine from now on
+      }
+    }
+    return { status: 200, data: await localPost(path, body) };
   }
 
   function showResult(el, kind, headline, listItems, extraHtml) {

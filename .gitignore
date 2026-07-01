@@ -1,0 +1,20 @@
+#Python and Tooling
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.DS_Store
+
+#Tree data files
+make24/_tree_cache
+
+#Misc
+.claude
+*.md
