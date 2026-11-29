@@ -222,9 +222,15 @@
     return true;
   }
 
-  function identityPruned(value, bit, op, isFinal) {
+  // x + 0 and x * 1 can usually move to the root, so identities are only kept unsigned in the
+  // final layer. keepOne marks the exceptions for an unsigned 1 in a product: it's the only
+  // numerator (1 / 5), or the product has a zero numerator (0 * 1, since a spare 0 and a
+  // spare 1 can't both sit at the root). Mirrors make24.tree_solver._identity_pruned.
+  function identityPruned(value, bit, op, isFinal, keepOne) {
     const isId = op === 0 ? value.isZero() : value.isOne();
-    return isId && (bit === 1 || !isFinal);
+    if (!isId) return false;
+    if (bit === 1) return true;
+    return !isFinal && !(op === 1 && keepOne);
   }
 
   function foldValues(values, mask, op, parentsLvl, nextSize) {
@@ -243,13 +249,25 @@
       }
       return nxt.map((v) => v.abs());
     } else {
+      // Only layers holding a 1 need the keepOne bookkeeping.
+      const anyOne = values.some((v) => v.isOne());
+      const numerators = anyOne ? new Array(nextSize).fill(0) : null;
+      const hasZero = anyOne ? new Array(nextSize).fill(false) : null;
+      if (anyOne) {
+        for (let i = 0; i < parentsLvl.length; i++) {
+          if ((mask >> i) & 1) continue;
+          numerators[parentsLvl[i]]++;
+          if (values[i].isZero()) hasZero[parentsLvl[i]] = true;
+        }
+      }
       const nxt = new Array(nextSize);
       for (let i = 0; i < nextSize; i++) nxt[i] = F1;
       for (let i = 0; i < values.length; i++) {
         const p = parentsLvl[i];
         const bit = (mask >> i) & 1;
         const v = values[i];
-        if (groupSize[p] >= 2 && identityPruned(v, bit, op, isFinal)) return null;
+        const keepOne = anyOne && (numerators[p] === 1 || hasZero[p]);
+        if (groupSize[p] >= 2 && identityPruned(v, bit, op, isFinal, keepOne)) return null;
         if (bit) {
           if (v.isZero()) return null;
           nxt[p] = nxt[p].div(v);

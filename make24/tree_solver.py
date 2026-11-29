@@ -68,12 +68,40 @@ def _satisfies_constraints(
     return True
 
 
-def _identity_pruned(value: Fraction, bit: int, op: int, is_final: bool) -> bool:
+def _identity_pruned(
+    value: Fraction, bit: int, op: int, is_final: bool, keep_one: bool = False
+) -> bool:
     """Whether combining ``value`` (sign ``bit``) into a multi-child group is pruned.
-    Restriction: operations involving their corresponding identity must be unsigned and in the final layer.
+
+    Restriction: operations involving their corresponding identity must be unsigned and in the
+    final layer, since ``x + 0`` and ``x * 1`` can usually be moved to the root. ``keep_one``
+    marks the exceptions for an unsigned ``1`` in a product (see :func:`_keep_ones`).
     """
     identity = 0 if op == 0 else 1
-    return value == identity and (bit == 1 or not is_final)
+    if value != identity:
+        return False
+    if bit == 1:
+        return True
+    return not is_final and not (op == 1 and keep_one)
+
+
+def _keep_ones(
+    values: list[Fraction], mask: int, parents_lvl: tuple[int, ...], next_size: int
+) -> list[bool]:
+    """Per group of a multiplicative layer: may an unsigned ``1`` stay below the root?
+
+    Yes when the ``1`` is the group's only numerator (``1 / 5``: without it only reciprocals
+    remain, which nothing else expresses), or when the group has a zero numerator (``0 * 1``:
+    a spare 0 and a spare 1 can't both sit at the root, which is a sum or a product, not both).
+    """
+    numerators = [0] * next_size
+    has_zero = [False] * next_size
+    for i, p in enumerate(parents_lvl):
+        if not (mask >> i) & 1:
+            numerators[p] += 1
+            if values[i] == 0:
+                has_zero[p] = True
+    return [numerators[p] == 1 or has_zero[p] for p in range(next_size)]
 
 
 def _fold_values(
@@ -101,11 +129,15 @@ def _fold_values(
                 nxt[p] += v
         return [abs(v) for v in nxt]
     else:
+        # Only layers holding a 1 need the exception bookkeeping.
+        keep = _keep_ones(values, mask, parents_lvl, next_size) if 1 in values else None
         nxt = [Fraction(1)] * next_size
         for i, v in enumerate(values):
             p = parents_lvl[i]
             bit = (mask >> i) & 1
-            if group_size[p] >= 2 and _identity_pruned(v, bit, op, is_final):
+            if group_size[p] >= 2 and _identity_pruned(
+                v, bit, op, is_final, keep_one=keep is not None and keep[p]
+            ):
                 return None
             if bit:
                 if v == 0:
@@ -323,7 +355,12 @@ def _enumerate_full(tree: Tree, perm: tuple[int, ...], numbers: list[int], start
                 if len(group) == 1:
                     nxt.append(group[0][0])
                     continue
-                if any(_identity_pruned(node.value, bit, op, is_final) for node, bit in group):
+                nums = [node.value for node, bit in group if not bit]
+                keep = len(nums) == 1 or 0 in nums  # same rule as _keep_ones
+                if any(
+                    _identity_pruned(node.value, bit, op, is_final, keep_one=keep)
+                    for node, bit in group
+                ):
                     bad = True
                     break
                 if op == 0:
