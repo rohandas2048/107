@@ -13,7 +13,8 @@
  *
  * Loadable via <script> in a page or importScripts() in a worker. Exposes globals:
  *   Make24  — { solve, isSolvable, verify, difficultyScore, generate,
- *               findHardest, findHardestMultiTarget, buildTrace }
+ *               findHardest, findHardestMultiTarget, buildTrace,
+ *               loadShapeTable, solutionShape, shapeRarity }
  *   LocalApi — { handle(path, body) } mirroring web/server.py's JSON API.
  */
 (function (root) {
@@ -167,8 +168,8 @@
   const _treeSetPending = new Map();
   const MAX_N = 8;
 
-  // Resolve tree_cache relative to this script (works in page and worker).
-  function _cacheUrl(n) {
+  // Resolve data files relative to this script (works in page and worker).
+  function _assetUrl(path) {
     let base = "";
     if (typeof document !== "undefined" && document.currentScript) {
       base = document.currentScript.src;
@@ -176,10 +177,14 @@
       base = self.location.href;
     }
     try {
-      return new URL("tree_cache/trees_" + n + ".json", base).href;
+      return new URL(path, base).href;
     } catch (e) {
-      return "tree_cache/trees_" + n + ".json";
+      return path;
     }
+  }
+
+  function _cacheUrl(n) {
+    return _assetUrl("tree_cache/trees_" + n + ".json");
   }
 
   async function getTreeSet(n) {
@@ -571,15 +576,92 @@
     return { valid: true, value: value.toString(), error: null };
   }
 
+  // ----- shapes (mirrors make24.shapes) ------------------------------------
+
+  // Flatten chains of + / - into one sum and * / / into one product; "x" is a number.
+  function flattenAst(node) {
+    if (node.type === "num") return "x";
+    const kind = node.op === "+" || node.op === "-" ? "S" : "P";
+    const children = [];
+    for (const side of [node.left, node.right]) {
+      const sub = flattenAst(side);
+      if (typeof sub !== "string" && sub.kind === kind) children.push(...sub.children);
+      else children.push(sub);
+    }
+    return { kind, children };
+  }
+
+  function shapeSignature(flat) {
+    if (typeof flat === "string") return flat;
+    return flat.kind + "(" + flat.children.map(shapeSignature).sort().join(",") + ")";
+  }
+
+  function flatDepth(flat) {
+    if (typeof flat === "string") return 0;
+    return 1 + Math.max(...flat.children.map(flatDepth));
+  }
+
+  function shapeDepth(shape) {
+    let depth = 0, best = 0;
+    for (const ch of shape) {
+      if (ch === "(") best = Math.max(best, ++depth);
+      else if (ch === ")") depth--;
+    }
+    return best;
+  }
+
+  function solutionShape(solution) {
+    return shapeSignature(flattenAst(parseExpr(solution)));
+  }
+
+  // n -> { freq, top, rarest }, from shape_freq.json (null until loaded).
+  let _shapeTable = null;
+  let _shapeTablePending = null;
+
+  function loadShapeTable() {
+    if (_shapeTable) return Promise.resolve(_shapeTable);
+    if (!_shapeTablePending) {
+      _shapeTablePending = (async () => {
+        const table = new Map();
+        try {
+          const res = await fetch(_assetUrl("shape_freq.json"));
+          if (res.ok) {
+            const raw = await res.json();
+            for (const [key, entry] of Object.entries(raw.n)) {
+              if (!entry.solvable) continue;
+              const freq = new Map();
+              const seen = [];
+              for (const [shape, c] of Object.entries(entry.counts)) {
+                const f = c / entry.solvable;
+                freq.set(shape, f);
+                if (f > 0 && shapeDepth(shape) >= 2) seen.push(f);
+              }
+              if (seen.length) table.set(Number(key), { freq, top: Math.max(...seen), rarest: Math.min(...seen) });
+            }
+          }
+        } catch (e) {
+          /* no table: rarity counts as 0 */
+        }
+        _shapeTable = table;
+        return table;
+      })();
+    }
+    return _shapeTablePending;
+  }
+
+  function shapeRarity(n, shape) {
+    if (shapeDepth(shape) <= 1) return 0.0;
+    const entry = _shapeTable && _shapeTable.get(n);
+    if (!entry || entry.top <= entry.rarest) return 0.0;
+    const f = Math.min(entry.top, Math.max(entry.freq.get(shape) || 0, entry.rarest));
+    return Math.log(entry.top / f) / Math.log(entry.top / entry.rarest);
+  }
+
   // ----- difficulty (mirrors make24.difficulty) ----------------------------
 
   const DEPTH_BASE = 1.5;
   const DIVISION_WEIGHT = 0.5;
-
-  function astDepth(node) {
-    if (node.type === "num") return 0;
-    return 1 + Math.max(astDepth(node.left), astDepth(node.right));
-  }
+  const RARITY_WEIGHT = 0.5;
 
   function walkAst(node, fn) {
     fn(node);
@@ -608,17 +690,22 @@
     return count;
   }
 
-  function solutionHardness(solution) {
+  // Needs the shape table loaded (loadShapeTable) for rarity; without it rarity is 0.
+  function solutionHardness(solution, n) {
     const tree = parseExpr(solution);
-    const depth = astDepth(tree);
+    const flat = flattenAst(tree);
+    const depth = flatDepth(flat);
     const divisions = divisionCount(tree);
-    return Math.pow(DEPTH_BASE, depth) * (1 + DIVISION_WEIGHT * divisions);
+    const rarity = n == null ? 0.0 : shapeRarity(n, shapeSignature(flat));
+    return (
+      Math.pow(DEPTH_BASE, depth) * (1 + DIVISION_WEIGHT * divisions) * (1 + RARITY_WEIGHT * rarity)
+    );
   }
 
   function difficultyScore(numbers, target, solutions) {
     if (!solutions.length) return 0.0;
     let easiest = Infinity;
-    for (const sol of solutions) easiest = Math.min(easiest, solutionHardness(sol));
+    for (const sol of solutions) easiest = Math.min(easiest, solutionHardness(sol, numbers.length));
     const raw = easiest / (1 + solutions.length);
     return raw / (1 + raw);
   }
@@ -658,6 +745,7 @@
   async function _findHardest(nInstances, n, sampleTarget, lo, hi) {
     if (nInstances < 1) throw new Error("n_instances must be >= 1, got " + nInstances);
     const ts = await getTreeSet(n);
+    await loadShapeTable();
     let best = null;
     let nSolvable = 0;
     for (let i = 0; i < nInstances; i++) {
@@ -920,6 +1008,9 @@
     findHardestMultiTarget,
     buildTrace,
     // sync helpers (require a loaded TreeSet) — used by tests
+    loadShapeTable,
+    solutionShape,
+    shapeRarity,
     _solveSync: solveSync,
     _solutionHardness: solutionHardness,
   };

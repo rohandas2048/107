@@ -26,6 +26,9 @@ make24 = "make24.cli:main"
 [tool.setuptools.packages.find]
 include = ["make24*"]
 
+[tool.setuptools.package-data]
+make24 = ["shape_freq.json"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"

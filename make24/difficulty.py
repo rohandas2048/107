@@ -1,19 +1,28 @@
-"""Difficulty scoring for generated instances with a temporary metric based on the two signals on the solutions.
+"""Difficulty scoring for generated instances, from three signals on the solutions.
 
-- **Depth** of the solution tree/AST. See :func:`_solution_depth`.
-- **Division** (expressions that use non-trivial division (so excluding division of the form n/n or n/1). 
+- **Depth**: how many sum/product levels are nested (:func:`make24.shapes.nesting_depth`).
+  ``1 * 2 * 3 * 4`` is 1, ``(1 + 3) * (2 + 4)`` is 2, ``8 / (3 - 8 / 3)`` is 3.
+- **Division**: non-trivial divisions (so excluding division of the form n/n or n/1).
+- **Shape rarity**: how seldom the solution's shape solves hands with this many numbers
+  (:func:`make24.shapes.shape_rarity`): 0 for the most common shape up to 1 for the rarest.
+  Plain sums and products never count as rare.
 
 The score is computed as follows:
-    h_i     = DEPTH_BASE ** depth_i * (1 + DIVISION_WEIGHT * div_i)   per solution
-    easiest = min(h_i)                                                
-    raw     = easiest / (1 + n_solutions)                             
+    h_i     = DEPTH_BASE ** depth_i * (1 + DIVISION_WEIGHT * div_i) * (1 + RARITY_WEIGHT * rare_i)
+    easiest = min(h_i)                                                per solution, then
+    raw     = easiest / (1 + n_solutions)
     score   = raw / (1 + raw)                                         to squash to [0, 1]
+
+So a puzzle is as easy as its easiest solution, and more solutions make it easier still.
 """
 
 from __future__ import annotations
+
 import ast
 from dataclasses import dataclass
 from fractions import Fraction
+
+from make24.shapes import nesting_depth, shape_rarity, solution_shape
 
 __all__ = ["DifficultyParams", "difficulty_score"]
 
@@ -24,32 +33,24 @@ class DifficultyParams:
     Attributes:
         depth_base: base of exponent for tree depth weighting.
         division_weight: contribution of division to hardness.
+        rarity_weight: contribution of a rare solution shape (rarity 1 multiplies by 1 + this).
     """
 
     depth_base: float = 1.5
     division_weight: float = 0.5
+    rarity_weight: float = 0.5
 
 
 def _solution_depth(solution: str) -> int:
-    """Returns the AST-depth of an expression string.
+    """Returns how many sum/product levels a solution nests (see :func:`nesting_depth`).
 
     Args:
         solution: A solution expression string.
 
     Returns:
-        The depth of the solution's expression tree.
+        The nesting depth; a flat chain like ``1 * 2 * 3 * 4`` is 1, not 3.
     """
-
-    def depth(node: ast.AST) -> int:
-        if isinstance(node, ast.Expression):
-            return depth(node.body)
-        if isinstance(node, ast.BinOp):
-            return 1 + max(depth(node.left), depth(node.right))
-        if isinstance(node, ast.UnaryOp):
-            return depth(node.operand)
-        return 0  # Constant / leaf
-
-    return depth(ast.parse(solution, mode="eval"))
+    return nesting_depth(solution)
 
 
 def _eval(node: ast.AST) -> Fraction:
@@ -75,7 +76,7 @@ def _eval(node: ast.AST) -> Fraction:
 
 
 def _division_count(solution: str) -> int:
-    """Returns the number of *non-trivial* division operators in a solution string, excluding divisions that feature or equal one."""
+    """Returns the number of *non-trivial* divisions in a solution (not n/n or n/1)."""
     tree = ast.parse(solution, mode="eval")
     count = 0
     for node in ast.walk(tree):
@@ -91,11 +92,16 @@ def _division_count(solution: str) -> int:
     return count
 
 
-def _solution_hardness(solution: str, params: DifficultyParams) -> float:
-    """Exponential hardness scale."""
+def _solution_hardness(solution: str, params: DifficultyParams, n: int | None = None) -> float:
+    """Exponential in depth, scaled up by divisions and (given ``n``) by shape rarity."""
     depth = _solution_depth(solution)
     divisions = _division_count(solution)
-    return params.depth_base**depth * (1 + params.division_weight * divisions)
+    rarity = shape_rarity(n, solution_shape(solution)) if n is not None else 0.0
+    return (
+        params.depth_base**depth
+        * (1 + params.division_weight * divisions)
+        * (1 + params.rarity_weight * rarity)
+    )
 
 
 def difficulty_score(
@@ -106,23 +112,24 @@ def difficulty_score(
 ) -> float:
     """Returns a difficulty score in ``[0, 1]``; higher is harder.
 
-    Only depends on ``solutions``. ``numbers`` and ``target`` are unused (for now).
+    ``target`` is unused (for now); ``numbers`` only supplies ``n`` for the shape rarity.
 
     Args:
-        numbers: The input numbers (unused for now)
-        target: The target (unused for now)
-        solutions: All solutions found by the solver
+        numbers: The input numbers.
+        target: The target (unused for now).
+        solutions: All solutions found by the solver.
         params: For tuning, defaults to :class:`DifficultyParams`.
 
     Returns:
-        A diffulty float in ``[0, 1)``.
+        A difficulty float in ``[0, 1)``.
     """
-    del numbers, target  #unused
+    del target  # unused
 
     if not solutions:
         return 0.0
 
     params = params or DifficultyParams()
-    easiest = min(_solution_hardness(sol, params) for sol in solutions)
+    n = len(numbers)
+    easiest = min(_solution_hardness(sol, params, n) for sol in solutions)
     raw = easiest / (1 + len(solutions))
     return raw / (1 + raw)
