@@ -19,3 +19,7 @@ def test_random_target_within_range():
     _, target, solutions = generator.generate(n=5, target_lo=100, target_hi=200)
     assert 100 <= target <= 200
     assert solutions
+def test_numbers_come_back_sorted():
+    for _ in range(20):
+        numbers, _, _ = generator.generate(n=5, target_lo=24, target_hi=24)
+        assert numbers == sorted(numbers)

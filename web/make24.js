@@ -729,7 +729,7 @@
       throw new Error("target_lo (" + targetLo + ") must be <= target_hi (" + targetHi + ")");
     const ts = await getTreeSet(n);
     for (let a = 0; a < maxAttempts; a++) {
-      const numbers = Array.from({ length: n }, () => randint(lo, hi));
+      const numbers = Array.from({ length: n }, () => randint(lo, hi)).sort((a, b) => a - b);
       const target = randint(targetLo, targetHi);
       const solutions = solveSync(numbers, target, ts, false);
       if (solutions.length) return { numbers, target, solutions };
@@ -750,7 +750,7 @@
     let nSolvable = 0;
     for (let i = 0; i < nInstances; i++) {
       const target = sampleTarget();
-      const numbers = Array.from({ length: n }, () => randint(lo, hi));
+      const numbers = Array.from({ length: n }, () => randint(lo, hi)).sort((a, b) => a - b);
       const solutions = solveSync(numbers, target, ts, false);
       if (!solutions.length) continue;
       nSolvable++;

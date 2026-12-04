@@ -18,7 +18,7 @@ class HardModeResult:
     """The hardest found instance.
 
     Attributes:
-        numbers: The hardest instance's inputs.
+        numbers: The hardest instance's inputs, in increasing order.
         target: The hardest instance's target.
         solutions: All solutions to the hardest instance.
         score: Its difficulty score.
@@ -56,7 +56,7 @@ def _solve_and_score(params: tuple[int, int, int, int, int]) -> _Scored | None:
     """Samples, solves, and scores a (fixed target) state within a worker process. Returns ``None`` if the sampled state is unsolvable."""
     seed, n, target, lo, hi = params
     rng = random.Random(seed)
-    numbers = [rng.randint(lo, hi) for _ in range(n)]
+    numbers = sorted(rng.randint(lo, hi) for _ in range(n))  # shown in increasing order
     solutions = solver.solve(numbers, target)
     if not solutions:
         return None
@@ -69,7 +69,7 @@ def _solve_and_score_multi(params: tuple[int, int, int, int, int, int]) -> _Scor
     seed, n, target_lo, target_hi, lo, hi = params
     rng = random.Random(seed)
     target = rng.randint(target_lo, target_hi)
-    numbers = [rng.randint(lo, hi) for _ in range(n)]
+    numbers = sorted(rng.randint(lo, hi) for _ in range(n))  # shown in increasing order
     solutions = solver.solve(numbers, target)
     if not solutions:
         return None

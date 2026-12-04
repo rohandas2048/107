@@ -25,7 +25,7 @@ def generate(
         max_attempts: threshold to give up.
 
     Returns:
-        A tuple of the input numbers, the target, and all solutions.
+        A tuple of the input numbers (in increasing order), the target, and all solutions.
 
     Raises:
         ValueError: If ``n`` or the ranges are invalid.
@@ -41,7 +41,7 @@ def generate(
         raise ValueError(f"max_attempts must be >= 1, got {max_attempts}")
 
     for _ in range(max_attempts):
-        numbers = [random.randint(lo, hi) for _ in range(n)]
+        numbers = sorted(random.randint(lo, hi) for _ in range(n))  # shown in increasing order
         target = random.randint(target_lo, target_hi)
         solutions = solver.solve(numbers, target)
         if solutions:

@@ -70,9 +70,9 @@ def build_parser() -> argparse.ArgumentParser:
 def _cmd_solve(args: argparse.Namespace) -> int:
     solutions = solver.solve(args.numbers, args.target)
     if not solutions:
-        print(f"No solution for {args.numbers} targeting {args.target}.")
+        print(f"No solution for {sorted(args.numbers)} targeting {args.target}.")
         return 1
-    print(f"{len(solutions)} solution(s) for {args.numbers} targeting {args.target}:")
+    print(f"{len(solutions)} solution(s) for {sorted(args.numbers)} targeting {args.target}:")
     for expr in solutions:
         print(f"  {expr}")
     return 0
